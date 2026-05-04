@@ -12,15 +12,16 @@ function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState(errorParam === "auth_callback_failed" ? "Authentication failed. Please try again." : "");
+  const [error, setError] = useState(
+    errorParam === "auth_callback_failed" ? "Authentication failed. Please try again." : ""
+  );
   const [isLoading, setIsLoading] = useState(false);
-
-  const supabase = createClient();
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError("");
     setIsLoading(true);
+    const supabase = createClient();
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       setError(error.message);
@@ -33,11 +34,10 @@ function LoginForm() {
 
   const handleGoogle = async () => {
     setError("");
+    const supabase = createClient();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
     });
     if (error) setError(error.message);
   };
@@ -92,8 +92,8 @@ function LoginForm() {
                 </label>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                <Link className="text-sm font-medium text-foreground hover:underline" href="/password-reset">
+              <div className="flex justify-end text-sm">
+                <Link className="font-medium text-foreground hover:underline" href="/password-reset">
                   Forgot password?
                 </Link>
               </div>

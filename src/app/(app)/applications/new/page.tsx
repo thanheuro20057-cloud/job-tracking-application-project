@@ -9,8 +9,6 @@ export default function AddApplicationPage() {
   const [company, setCompany] = useState("");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("Applied");
-<<<<<<< Updated upstream
-=======
   const [dateApplied, setDateApplied] = useState("");
   const [nextFollowUp, setNextFollowUp] = useState("");
   const [notes, setNotes] = useState("");
@@ -19,7 +17,6 @@ export default function AddApplicationPage() {
   const [interviewTime, setInterviewTime] = useState("");
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [coverLetterFile, setCoverLetterFile] = useState<File | null>(null);
->>>>>>> Stashed changes
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -28,9 +25,6 @@ export default function AddApplicationPage() {
     setError("");
     setIsSaving(true);
     try {
-<<<<<<< Updated upstream
-      await createApplication({ company, role, status });
-=======
       let resumeUrl: string | undefined;
       let coverLetterUrl: string | undefined;
       if (resumeFile) resumeUrl = await uploadFile(resumeFile, "resume");
@@ -40,7 +34,6 @@ export default function AddApplicationPage() {
         company, role, status, dateApplied, nextFollowUp, notes, jobUrl,
         interviewDate, interviewTime, resumeUrl, coverLetterUrl,
       });
->>>>>>> Stashed changes
       router.push("/applications");
       router.refresh();
     } catch (err) {
@@ -58,15 +51,7 @@ export default function AddApplicationPage() {
       </section>
 
       <section className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-<<<<<<< Updated upstream
-        <form
-          id="add-application-form"
-          className="space-y-6 rounded-[26px] border border-border bg-card p-6"
-          onSubmit={handleSubmit}
-        >
-=======
         <form id="add-application-form" className="space-y-6 rounded-[26px] border border-border bg-card p-6" onSubmit={handleSubmit}>
->>>>>>> Stashed changes
           <div className="grid gap-4 md:grid-cols-2">
             <label className="text-sm font-medium">
               Company
@@ -87,76 +72,33 @@ export default function AddApplicationPage() {
             </label>
             <label className="text-sm font-medium">
               Date applied
-<<<<<<< Updated upstream
-              <input
-                className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                type="date"
-              />
-            </label>
-            <label className="text-sm font-medium">
-              Next follow-up
-              <input
-                className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                type="date"
-              />
-=======
               <input className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm" type="date" value={dateApplied} onChange={(e) => setDateApplied(e.target.value)} />
             </label>
             <label className="text-sm font-medium">
               Next follow-up
               <input className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm" type="date" value={nextFollowUp} onChange={(e) => setNextFollowUp(e.target.value)} />
->>>>>>> Stashed changes
             </label>
           </div>
 
           <label className="text-sm font-medium">
             Notes
-<<<<<<< Updated upstream
-            <textarea
-              className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-              rows={4}
-              placeholder="What did you discuss? What is next?"
-            />
-=======
             <textarea className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm" rows={4} placeholder="What did you discuss? What is next?" value={notes} onChange={(e) => setNotes(e.target.value)} />
->>>>>>> Stashed changes
           </label>
 
           <div className="space-y-4 border-t border-border pt-4">
             <h2 className="text-lg font-semibold">Link and interview</h2>
             <label className="text-sm font-medium">
               Job posting URL
-<<<<<<< Updated upstream
-              <input
-                className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                placeholder="https://company.com/jobs"
-              />
-=======
               <input className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm" placeholder="https://company.com/jobs" value={jobUrl} onChange={(e) => setJobUrl(e.target.value)} />
->>>>>>> Stashed changes
             </label>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="text-sm font-medium">
                 Interview date
-<<<<<<< Updated upstream
-                <input
-                  className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                  type="date"
-                />
-              </label>
-              <label className="text-sm font-medium">
-                Interview time
-                <input
-                  className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                  type="time"
-                />
-=======
                 <input className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm" type="date" value={interviewDate} onChange={(e) => setInterviewDate(e.target.value)} />
               </label>
               <label className="text-sm font-medium">
                 Interview time
                 <input className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm" type="time" value={interviewTime} onChange={(e) => setInterviewTime(e.target.value)} />
->>>>>>> Stashed changes
               </label>
             </div>
           </div>

@@ -10,20 +10,16 @@ export default function PasswordResetPage() {
   const [sent, setSent] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  const supabase = createClient();
-
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError("");
     setIsLoading(true);
+    const supabase = createClient();
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/auth/callback?next=/settings`,
     });
     setIsLoading(false);
-    if (error) {
-      setError(error.message);
-      return;
-    }
+    if (error) { setError(error.message); return; }
     setSent(true);
   };
 
