@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import LogoutButton from "./LogoutButton";
 
 const navItems = [
   { label: "Dashboard", href: "/dashboard" },
@@ -7,11 +10,22 @@ const navItems = [
   { label: "Settings", href: "/settings" },
 ];
 
-export default function AppLayout({
+export default async function AppLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+}: Readonly<{ children: React.ReactNode }>) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const displayName = user.user_metadata?.full_name as string | undefined;
+  const initials = displayName
+    ? displayName.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase()
+    : user.email?.slice(0, 2).toUpperCase() ?? "??";
+  const shortEmail = user.email ?? "";
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border/70 bg-card/90 backdrop-blur">
@@ -20,24 +34,19 @@ export default function AppLayout({
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground text-sm font-semibold">
               JT
             </div>
-            <span className="text-lg font-semibold font-[var(--font-space-grotesk)]">
-              Job Tracker
-            </span>
+            <span className="text-lg font-semibold font-[var(--font-space-grotesk)]">Job Tracker</span>
           </Link>
           <div className="flex items-center gap-3">
-            <button className="relative rounded-xl border border-border bg-white/70 px-3 py-2 text-xs font-medium">
-              Alerts
-              <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-black" />
-            </button>
             <div className="flex items-center gap-2 rounded-xl border border-border bg-white/70 px-3 py-2">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-sm font-semibold">
-                JD
+                {initials}
               </div>
               <div className="hidden sm:block text-left text-xs">
-                <div className="font-semibold">John Doe</div>
-                <div className="text-muted-foreground">john@example.com</div>
+                <div className="font-semibold">{displayName ?? shortEmail}</div>
+                {displayName ? <div className="text-muted-foreground">{shortEmail}</div> : null}
               </div>
             </div>
+            <LogoutButton />
           </div>
         </div>
       </header>
@@ -52,10 +61,9 @@ export default function AppLayout({
               <Link
                 key={item.href}
                 href={item.href}
-                className="flex items-center justify-between rounded-2xl px-3 py-2 text-sm font-medium transition hover:bg-secondary"
+                className="flex items-center rounded-2xl px-3 py-2 text-sm font-medium transition hover:bg-secondary"
               >
-                <span>{item.label}</span>
-                <span className="text-xs text-muted-foreground">02</span>
+                {item.label}
               </Link>
             ))}
           </nav>
