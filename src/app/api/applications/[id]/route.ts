@@ -1,114 +1,112 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import {
+  APPLICATION_COLUMNS,
+  buildApplicationPatch,
+  mapApplicationRow,
+} from "@/lib/applications";
+import { describeChanges, logEvents } from "@/lib/events";
+import { ApiError, jsonOk, readJsonBody, requireUser, withApi } from "@/lib/http";
 
 type Params = { params: Promise<{ id: string }> };
 
-function mapRow(row: Record<string, unknown>) {
-  return {
-    id: row.id,
-    company: row.company,
-    role: row.role,
-    status: row.status,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    dateApplied: row.date_applied,
-    nextFollowUp: row.next_follow_up,
-    notes: row.notes,
-    jobUrl: row.job_url,
-    interviewDate: row.interview_date,
-    interviewTime: row.interview_time,
-    resumeUrl: row.resume_url,
-    coverLetterUrl: row.cover_letter_url,
-  };
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Postgres rejects a malformed UUID with error 22P02, which Supabase surfaces as
+ * a 500. Validating up front keeps a typo in the URL a clean 404.
+ */
+async function resolveId(params: Params["params"]): Promise<string> {
+  const { id } = await params;
+  if (!id || !UUID_RE.test(id)) {
+    throw new ApiError("not_found", "Application not found.");
+  }
+  return id;
 }
 
-export async function GET(_request: Request, { params }: Params) {
-  const { id } = await params;
-  const supabase = await createClient();
+export const GET = withApi(async (_request: Request, { params }: Params) => {
+  const id = await resolveId(params);
+  const { supabase, user } = await requireUser();
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { data, error } = await supabase
+    .from("applications")
+    .select(APPLICATION_COLUMNS)
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (error) {
+    throw new ApiError("upstream_error", error.message);
+  }
+  if (!data) {
+    throw new ApiError("not_found", "Application not found.");
+  }
+
+  return jsonOk(mapApplicationRow(data));
+});
+
+export const PATCH = withApi(async (request: Request, { params }: Params) => {
+  const id = await resolveId(params);
+  const { supabase, user } = await requireUser();
+  const body = await readJsonBody(request);
+  const patch = buildApplicationPatch(body, "update");
+
+  // Read first so the timeline can describe what actually changed.
+  const { data: before, error: beforeError } = await supabase
+    .from("applications")
+    .select(APPLICATION_COLUMNS)
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (beforeError) {
+    throw new ApiError("upstream_error", beforeError.message);
+  }
+  if (!before) {
+    throw new ApiError("not_found", "Application not found.");
   }
 
   const { data, error } = await supabase
     .from("applications")
-    .select("*")
+    .update(patch)
     .eq("id", id)
     .eq("user_id", user.id)
-    .single();
+    .select(APPLICATION_COLUMNS)
+    .maybeSingle();
 
-  if (error || !data) {
-    return NextResponse.json({ error: "Application not found" }, { status: 404 });
+  if (error) {
+    throw new ApiError("upstream_error", error.message);
+  }
+  if (!data) {
+    throw new ApiError("not_found", "Application not found.");
   }
 
-  return NextResponse.json({ data: mapRow(data) });
-}
+  await logEvents(
+    supabase,
+    user.id,
+    id,
+    describeChanges(before as unknown as Record<string, unknown>, patch)
+  );
 
-export async function PATCH(request: Request, { params }: Params) {
-  const { id } = await params;
-  const supabase = await createClient();
+  return jsonOk(mapApplicationRow(data));
+});
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (body.company !== undefined) updates.company = body.company;
-  if (body.role !== undefined) updates.role = body.role;
-  if (body.status !== undefined) updates.status = body.status;
-  if (body.dateApplied !== undefined) updates.date_applied = body.dateApplied || null;
-  if (body.nextFollowUp !== undefined) updates.next_follow_up = body.nextFollowUp || null;
-  if (body.notes !== undefined) updates.notes = body.notes || null;
-  if (body.jobUrl !== undefined) updates.job_url = body.jobUrl || null;
-  if (body.interviewDate !== undefined) updates.interview_date = body.interviewDate || null;
-  if (body.interviewTime !== undefined) updates.interview_time = body.interviewTime || null;
-  if (body.resumeUrl !== undefined) updates.resume_url = body.resumeUrl || null;
-  if (body.coverLetterUrl !== undefined) updates.cover_letter_url = body.coverLetterUrl || null;
-
-  const { data, error } = await supabase
-    .from("applications")
-    .update(updates)
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .select()
-    .single();
-
-  if (error || !data) {
-    return NextResponse.json({ error: error?.message ?? "Application not found" }, { status: 404 });
-  }
-
-  return NextResponse.json({ data: mapRow(data) });
-}
-
-export async function DELETE(_request: Request, { params }: Params) {
-  const { id } = await params;
-  const supabase = await createClient();
-
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const DELETE = withApi(async (_request: Request, { params }: Params) => {
+  const id = await resolveId(params);
+  const { supabase, user } = await requireUser();
 
   const { data, error } = await supabase
     .from("applications")
     .delete()
     .eq("id", id)
     .eq("user_id", user.id)
-    .select()
-    .single();
+    .select(APPLICATION_COLUMNS)
+    .maybeSingle();
 
-  if (error || !data) {
-    return NextResponse.json({ error: "Application not found" }, { status: 404 });
+  if (error) {
+    throw new ApiError("upstream_error", error.message);
+  }
+  if (!data) {
+    throw new ApiError("not_found", "Application not found.");
   }
 
-  return NextResponse.json({ data: mapRow(data) });
-}
+  return jsonOk(mapApplicationRow(data));
+});

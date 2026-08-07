@@ -1,83 +1,194 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import {
+  APPLICATION_STATUSES,
+  type ApplicationStatus,
+  CLOSED_STATUSES,
+} from "@/lib/applications";
+import { ApiError, jsonOk, requireUser, withApi } from "@/lib/http";
 
-export async function GET() {
-  const supabase = await createClient();
+type Row = {
+  id: string;
+  company: string;
+  role: string;
+  status: string;
+  source: string | null;
+  created_at: string;
+  date_applied: string | null;
+  interview_date: string | null;
+  interview_time: string | null;
+  next_follow_up: string | null;
+};
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+const DAY_MS = 86_400_000;
 
-  const { data: apps, error } = await supabase
+function toDayString(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function shiftDays(days: number): string {
+  return toDayString(new Date(Date.now() + days * DAY_MS));
+}
+
+/**
+ * GET /api/analytics — aggregate metrics for the dashboard and analytics pages.
+ *
+ * Previously this selected only `status, created_at, interview_date,
+ * next_follow_up`, so the dashboard's "upcoming" cards had no company or role
+ * to display and always rendered an em-dash. The select now includes every
+ * field the UI actually reads.
+ */
+export const GET = withApi(async () => {
+  const { supabase, user } = await requireUser();
+
+  const { data, error } = await supabase
     .from("applications")
-    .select("status, created_at, interview_date, next_follow_up")
+    .select(
+      "id, company, role, status, source, created_at, date_applied, interview_date, interview_time, next_follow_up"
+    )
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    throw new ApiError("upstream_error", error.message);
   }
 
-  const rows = apps ?? [];
+  const rows = (data ?? []) as Row[];
+  const today = toDayString(new Date());
+
+  // "Applied on" prefers the explicit date the user entered and falls back to
+  // the row's creation timestamp, so back-dated entries land in the right week.
+  const appliedDay = (row: Row) => row.date_applied ?? row.created_at.slice(0, 10);
+
+  const countByStatus = Object.fromEntries(
+    APPLICATION_STATUSES.map((status) => [
+      status,
+      rows.filter((row) => row.status === status).length,
+    ])
+  ) as Record<ApplicationStatus, number>;
+
   const total = rows.length;
-  const interviews = rows.filter((r) => r.status === "Interview").length;
-  const offers = rows.filter((r) => r.status === "Offer").length;
-  const rejected = rows.filter((r) => r.status === "Rejected").length;
+  const active = rows.filter(
+    (row) => !CLOSED_STATUSES.includes(row.status as ApplicationStatus)
+  ).length;
 
-  // Applications submitted in the last 7 days
-  const weekAgo = new Date();
-  weekAgo.setDate(weekAgo.getDate() - 7);
-  const thisWeek = rows.filter((r) => new Date(r.created_at) >= weekAgo).length;
+  const weekAgo = shiftDays(-7);
+  const thisWeek = rows.filter((row) => appliedDay(row) >= weekAgo).length;
 
-  // Upcoming interviews (interview_date in the future)
-  const today = new Date().toISOString().slice(0, 10);
-  const upcomingInterviews = rows.filter(
-    (r) => r.interview_date && r.interview_date >= today
-  );
+  const upcomingInterviews = rows
+    .filter((row) => row.interview_date && row.interview_date >= today)
+    .sort((a, b) => (a.interview_date! < b.interview_date! ? -1 : 1))
+    .map((row) => ({
+      id: row.id,
+      company: row.company,
+      role: row.role,
+      interviewDate: row.interview_date,
+      interviewTime: row.interview_time,
+    }));
 
-  // Upcoming follow-ups
-  const upcomingFollowUps = rows.filter(
-    (r) => r.next_follow_up && r.next_follow_up >= today
-  );
+  const upcomingFollowUps = rows
+    .filter(
+      (row) =>
+        row.next_follow_up &&
+        row.next_follow_up >= today &&
+        !CLOSED_STATUSES.includes(row.status as ApplicationStatus)
+    )
+    .sort((a, b) => (a.next_follow_up! < b.next_follow_up! ? -1 : 1))
+    .map((row) => ({
+      id: row.id,
+      company: row.company,
+      role: row.role,
+      nextFollowUp: row.next_follow_up,
+    }));
 
-  // Weekly breakdown: last 4 weeks
-  const weeklyActivity = Array.from({ length: 4 }).map((_, i) => {
-    const start = new Date();
-    start.setDate(start.getDate() - (i + 1) * 7);
-    const end = new Date();
-    end.setDate(end.getDate() - i * 7);
-    const count = rows.filter((r) => {
-      const d = new Date(r.created_at);
-      return d >= start && d < end;
-    }).length;
-    return { label: `Week ${4 - i}`, count };
-  });
+  const overdueFollowUps = rows
+    .filter(
+      (row) =>
+        row.next_follow_up &&
+        row.next_follow_up < today &&
+        !CLOSED_STATUSES.includes(row.status as ApplicationStatus)
+    )
+    .sort((a, b) => (a.next_follow_up! < b.next_follow_up! ? -1 : 1))
+    .map((row) => ({
+      id: row.id,
+      company: row.company,
+      role: row.role,
+      nextFollowUp: row.next_follow_up,
+    }));
 
-  // Avg response time: days from applied to interview (rough estimate)
+  // Last 8 weeks, oldest first, so the chart reads left to right.
+  const weeklyActivity = Array.from({ length: 8 })
+    .map((_, index) => {
+      const start = shiftDays(-(index + 1) * 7);
+      const end = shiftDays(-index * 7);
+      const count = rows.filter((row) => {
+        const day = appliedDay(row);
+        return day >= start && day < end;
+      }).length;
+      return { label: index === 0 ? "This week" : `${index + 1}w ago`, count };
+    })
+    .reverse();
+
   const responseTimes = rows
-    .filter((r) => r.interview_date && r.created_at)
-    .map((r) => {
-      const applied = new Date(r.created_at);
-      const interview = new Date(r.interview_date!);
-      return Math.max(0, Math.round((interview.getTime() - applied.getTime()) / 86400000));
-    });
+    .filter((row) => row.interview_date)
+    .map((row) => {
+      const from = new Date(`${appliedDay(row)}T00:00:00Z`).getTime();
+      const to = new Date(`${row.interview_date}T00:00:00Z`).getTime();
+      return Math.round((to - from) / DAY_MS);
+    })
+    .filter((days) => days >= 0);
+
   const avgResponseDays =
     responseTimes.length > 0
-      ? Math.round(responseTimes.reduce((a, b) => a + b, 0) / responseTimes.length)
+      ? Math.round(responseTimes.reduce((sum, days) => sum + days, 0) / responseTimes.length)
       : null;
 
-  return NextResponse.json({
-    data: {
-      total,
-      interviews,
-      offers,
-      rejected,
-      thisWeek,
-      weeklyActivity,
-      avgResponseDays,
-      upcomingInterviews,
-      upcomingFollowUps,
-    },
+  // Which sources actually convert, not just which produce volume.
+  const bySource = Object.entries(
+    rows.reduce<Record<string, { total: number; interviews: number; offers: number }>>(
+      (acc, row) => {
+        const key = row.source?.trim() || "Unspecified";
+        acc[key] ??= { total: 0, interviews: 0, offers: 0 };
+        acc[key].total += 1;
+        if (row.status === "Interview") acc[key].interviews += 1;
+        if (row.status === "Offer") acc[key].offers += 1;
+        return acc;
+      },
+      {}
+    )
+  )
+    .map(([source, stats]) => ({ source, ...stats }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 6);
+
+  const interviews = countByStatus.Interview;
+  const offers = countByStatus.Offer;
+
+  return jsonOk({
+    total,
+    active,
+    interviews,
+    offers,
+    rejected: countByStatus.Rejected,
+    saved: countByStatus.Saved,
+    withdrawn: countByStatus.Withdrawn,
+    applied: countByStatus.Applied,
+    countByStatus,
+    thisWeek,
+    weeklyActivity,
+    avgResponseDays,
+    upcomingInterviews,
+    upcomingFollowUps,
+    overdueFollowUps,
+    bySource,
+    longestStreakWeeks: longestActiveWeekStreak(weeklyActivity),
   });
+});
+
+/** Consecutive most-recent weeks with at least one application. */
+function longestActiveWeekStreak(weekly: Array<{ count: number }>): number {
+  let streak = 0;
+  for (let i = weekly.length - 1; i >= 0; i -= 1) {
+    if (weekly[i].count === 0) break;
+    streak += 1;
+  }
+  return streak;
 }

@@ -9,6 +9,11 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const errorParam = searchParams.get("error");
+  // proxy.ts records where an unauthenticated visitor was headed.
+  const nextParam = searchParams.get("next");
+  const destination = nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+    ? nextParam
+    : "/dashboard";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -28,7 +33,7 @@ function LoginForm() {
       setIsLoading(false);
       return;
     }
-    router.push("/dashboard");
+    router.push(destination);
     router.refresh();
   };
 
@@ -37,7 +42,9 @@ function LoginForm() {
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback` },
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(destination)}`,
+      },
     });
     if (error) setError(error.message);
   };
