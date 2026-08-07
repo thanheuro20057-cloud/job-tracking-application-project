@@ -1,80 +1,74 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
-import { getApplicationById } from "@/lib/api";
-
-type FormState = {
-  company: string;
-  role: string;
-  status: string;
-  dateApplied: string;
-  nextFollowUp: string;
-  notes: string;
-  jobUrl: string;
-  interviewDate: string;
-  interviewTime: string;
-};
-
-const emptyForm: FormState = {
-  company: "",
-  role: "",
-  status: "Applied",
-  dateApplied: "",
-  nextFollowUp: "",
-  notes: "",
-  jobUrl: "",
-  interviewDate: "",
-  interviewTime: "",
-};
+import { useCallback, useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import ApplicationForm, {
+  EMPTY_FORM,
+  toFormValues,
+  type ApplicationFormValues,
+} from "@/components/ApplicationForm";
+import {
+  type ApplicationInput,
+  deleteApplication,
+  getApplicationById,
+  updateApplication,
+} from "@/lib/api";
+import { ErrorState } from "@/components/States";
+import { useToast } from "@/components/Toast";
 
 export default function EditApplicationPage() {
   const params = useParams();
+  const router = useRouter();
+  const { toast } = useToast();
+
   const id = typeof params.id === "string" ? params.id : "";
-  const [form, setForm] = useState<FormState>(emptyForm);
+
+  const [values, setValues] = useState<ApplicationFormValues>(EMPTY_FORM);
+  const [title, setTitle] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let isActive = true;
-    const load = async () => {
-      try {
-        const data = await getApplicationById(id);
-        if (!isActive) return;
-        setForm({
-          company: data.company,
-          role: data.role,
-          status: data.status || "Applied",
-          dateApplied: data.createdAt.slice(0, 10),
-          nextFollowUp: "",
-          notes: "",
-          jobUrl: "",
-          interviewDate: "",
-          interviewTime: "",
-        });
-      } catch (err) {
-        if (isActive) {
-          setError(err instanceof Error ? err.message : "Failed to load application");
-        }
-      } finally {
-        if (isActive) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    if (id) {
-      load();
-    } else {
+  const load = useCallback(async () => {
+    if (!id) {
+      setError("That application link is not valid.");
       setIsLoading(false);
-      setError("Invalid application id");
+      return;
     }
 
-    return () => {
-      isActive = false;
-    };
+    setIsLoading(true);
+    setError("");
+    try {
+      const application = await getApplicationById(id);
+      setValues(toFormValues(application));
+      setTitle(`${application.role} at ${application.company}`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not load this application."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }, [id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleSubmit = async (input: ApplicationInput) => {
+    const updated = await updateApplication(id, input);
+    setValues(toFormValues(updated));
+    setTitle(`${updated.role} at ${updated.company}`);
+    toast("Changes saved.", "success");
+    router.refresh();
+  };
+
+  const handleDelete = async () => {
+    await deleteApplication(id);
+    toast("Application deleted.", "success");
+    router.push("/applications");
+    router.refresh();
+  };
 
   return (
     <div className="space-y-8">
@@ -83,145 +77,43 @@ export default function EditApplicationPage() {
           <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
             Edit application
           </p>
-          <h1 className="text-3xl font-semibold font-[var(--font-space-grotesk)]">
-            Update details
+          <h1 className="font-display text-3xl font-semibold">
+            {title || "Update details"}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Keep the status and follow-ups up to date.
+            Every change is recorded in the activity timeline.
           </p>
         </div>
-        <Link
-          href="/applications"
-          className="rounded-2xl border border-border px-4 py-2 text-xs font-semibold"
-        >
-          Back to list
-        </Link>
+        <div className="flex gap-2">
+          {id ? (
+            <Link
+              href={`/applications/${id}`}
+              className="rounded-2xl border border-border px-4 py-2 text-xs font-semibold"
+            >
+              View details
+            </Link>
+          ) : null}
+          <Link
+            href="/applications"
+            className="rounded-2xl border border-border px-4 py-2 text-xs font-semibold"
+          >
+            Back to list
+          </Link>
+        </div>
       </section>
 
       {error ? (
-        <div className="rounded-2xl border border-border bg-secondary px-4 py-3 text-sm text-muted-foreground">
-          {error}
-        </div>
-      ) : null}
-
-      <section className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="space-y-6 rounded-[26px] border border-border bg-card p-6">
-          <div className="grid gap-4 md:grid-cols-2">
-            <label className="text-sm font-medium">
-              Company
-              <input
-                className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                value={form.company}
-                onChange={(event) => setForm({ ...form, company: event.target.value })}
-                disabled={isLoading}
-              />
-            </label>
-            <label className="text-sm font-medium">
-              Role
-              <input
-                className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                value={form.role}
-                onChange={(event) => setForm({ ...form, role: event.target.value })}
-                disabled={isLoading}
-              />
-            </label>
-            <label className="text-sm font-medium">
-              Status
-              <select
-                className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                value={form.status}
-                onChange={(event) => setForm({ ...form, status: event.target.value })}
-                disabled={isLoading}
-              >
-                <option>Applied</option>
-                <option>Interview</option>
-                <option>Offer</option>
-                <option>Rejected</option>
-              </select>
-            </label>
-            <label className="text-sm font-medium">
-              Date applied
-              <input
-                className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                type="date"
-                value={form.dateApplied}
-                onChange={(event) => setForm({ ...form, dateApplied: event.target.value })}
-                disabled={isLoading}
-              />
-            </label>
-          </div>
-
-          <label className="text-sm font-medium">
-            Notes
-            <textarea
-              className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-              rows={4}
-              value={form.notes}
-              onChange={(event) => setForm({ ...form, notes: event.target.value })}
-              disabled={isLoading}
-            />
-          </label>
-
-          <label className="text-sm font-medium">
-            Job posting URL
-            <input
-              className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-              value={form.jobUrl}
-              onChange={(event) => setForm({ ...form, jobUrl: event.target.value })}
-              disabled={isLoading}
-            />
-          </label>
-        </div>
-
-        <div className="space-y-6 rounded-[26px] border border-border bg-card p-6">
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold">Next steps</h2>
-            <label className="text-sm font-medium">
-              Follow-up date
-              <input
-                className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                type="date"
-                value={form.nextFollowUp}
-                onChange={(event) => setForm({ ...form, nextFollowUp: event.target.value })}
-                disabled={isLoading}
-              />
-            </label>
-            <label className="text-sm font-medium">
-              Interview date
-              <input
-                className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                type="date"
-                value={form.interviewDate}
-                onChange={(event) => setForm({ ...form, interviewDate: event.target.value })}
-                disabled={isLoading}
-              />
-            </label>
-            <label className="text-sm font-medium">
-              Interview time
-              <input
-                className="mt-2 w-full rounded-2xl border border-border bg-white px-4 py-3 text-sm"
-                type="time"
-                value={form.interviewTime}
-                onChange={(event) => setForm({ ...form, interviewTime: event.target.value })}
-                disabled={isLoading}
-              />
-            </label>
-          </div>
-
-          <button
-            className="w-full rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-[0_12px_24px_rgba(16,20,24,0.2)]"
-            disabled={isLoading}
-          >
-            Save changes
-          </button>
-          <button
-            className="w-full rounded-2xl border border-border px-5 py-3 text-sm font-semibold text-muted-foreground"
-            disabled={isLoading}
-          >
-            Delete application
-          </button>
-        </div>
-      </section>
+        <ErrorState message={error} onRetry={id ? load : undefined} isRetrying={isLoading} />
+      ) : (
+        <ApplicationForm
+          initialValues={values}
+          submitLabel="Save changes"
+          onSubmit={handleSubmit}
+          onDelete={handleDelete}
+          isLoading={isLoading}
+          cancelHref={`/applications/${id}`}
+        />
+      )}
     </div>
   );
 }

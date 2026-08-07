@@ -1,113 +1,86 @@
+"use client";
+
 import Link from "next/link";
-
-type ApplicationStatus = "Applied" | "Interview" | "Offer" | "Rejected";
-
-type Application = {
-  id: string;
-  company: string;
-  role: string;
-  status: ApplicationStatus;
-  date: string;
-};
-
-type FollowUp = {
-  id: string;
-  company: string;
-  note: string;
-  date: string;
-};
-
-type Interview = {
-  id: string;
-  company: string;
-  role: string;
-  date: string;
-  time: string;
-  countdown: string;
-};
+import { useCallback, useEffect, useState } from "react";
+import {
+  type AnalyticsData,
+  type Application,
+  getAnalytics,
+  getApplications,
+} from "@/lib/api";
+import { formatDate, formatTime, relativeDay } from "@/lib/format";
+import StatusBadge from "@/components/StatusBadge";
+import { EmptyState, ErrorState } from "@/components/States";
 
 const statIcons = {
   total: (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-      <rect x="3" y="3" width="7" height="7" rx="1.5" />
-      <rect x="14" y="3" width="7" height="7" rx="1.5" />
-      <rect x="3" y="14" width="7" height="7" rx="1.5" />
-      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
     </svg>
   ),
   interviews: (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-      <rect x="4" y="5" width="16" height="15" rx="2" />
-      <path d="M8 3v4M16 3v4M4 9h16" />
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4M16 3v4M4 9h16" />
     </svg>
   ),
   offers: (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-      <circle cx="12" cy="12" r="9" />
-      <path d="m8.5 12.5 2.5 2.5 4.5-5" />
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" />
     </svg>
   ),
-  rejected: (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-      <circle cx="12" cy="12" r="9" />
-      <path d="m9 9 6 6M15 9l-6 6" />
+  active: (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M12 3v18M3 12h18" />
     </svg>
   ),
   week: (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-      <path d="M4 12a8 8 0 1 0 8-8" />
-      <path d="M12 7v5l3 2" />
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M4 12a8 8 0 1 0 8-8" /><path d="M12 7v5l3 2" />
     </svg>
   ),
 };
 
-const stats = [
-  { label: "Total", value: "42", helper: "Applications", icon: statIcons.total, accent: "bg-secondary text-foreground" },
-  { label: "Interviews", value: "9", helper: "In progress", icon: statIcons.interviews, accent: "bg-[#efe2ff] text-[#5f31a4]" },
-  { label: "Offers", value: "2", helper: "Received", icon: statIcons.offers, accent: "bg-[#e1f4ea] text-[#1f6b4a]" },
-  { label: "Rejected", value: "14", helper: "Declined", icon: statIcons.rejected, accent: "bg-[#fde7e5] text-[#9b2c2c]" },
-  { label: "This week", value: "5", helper: "Submitted", icon: statIcons.week, accent: "bg-[#d7e5f7] text-[#1e3a8a]" },
-];
-
-const recent: Application[] = [
-  { id: "1", company: "Nova Tech", role: "Product Designer", status: "Interview", date: "Mar 18" },
-  { id: "2", company: "Atlas Labs", role: "Frontend Engineer", status: "Applied", date: "Mar 15" },
-  { id: "3", company: "Brightline", role: "UX Researcher", status: "Offer", date: "Mar 12" },
-  { id: "4", company: "Serene AI", role: "Design Lead", status: "Rejected", date: "Mar 10" },
-];
-
-const followUps: FollowUp[] = [
-  { id: "1", company: "Silver & Co", note: "Send portfolio update", date: "Mar 21" },
-  { id: "2", company: "Kite Systems", note: "Ask about next steps", date: "Mar 22" },
-];
-
-const interviews: Interview[] = [
-  {
-    id: "1",
-    company: "Atlas Labs",
-    role: "Frontend Engineer",
-    date: "Mar 23",
-    time: "10:30 AM",
-    countdown: "In 2 days",
-  },
-  {
-    id: "2",
-    company: "Nova Tech",
-    role: "Product Designer",
-    date: "Mar 25",
-    time: "2:00 PM",
-    countdown: "In 4 days",
-  },
-];
-
-const statusStyles: Record<ApplicationStatus, string> = {
-  Applied: "bg-secondary text-foreground",
-  Interview: "bg-[#efe2ff] text-[#5f31a4]",
-  Offer: "bg-[#e1f4ea] text-[#1f6b4a]",
-  Rejected: "bg-[#fde7e5] text-[#9b2c2c]",
-};
-
 export default function DashboardPage() {
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [recent, setRecent] = useState<Application[]>([]);
+  const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setIsLoading(true);
+    setError("");
+    try {
+      // Both must succeed for the page to be meaningful, so surface either failure.
+      const [analyticsData, page] = await Promise.all([
+        getAnalytics(),
+        getApplications({ limit: 5, sort: "recent" }),
+      ]);
+      setAnalytics(analyticsData);
+      setRecent(page.items);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not load your dashboard."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const stats = analytics
+    ? [
+        { label: "Total", value: analytics.total, helper: "Applications", icon: statIcons.total, accent: "bg-secondary text-foreground" },
+        { label: "Active", value: analytics.active, helper: "Still in play", icon: statIcons.active, accent: "bg-status-saved text-status-saved-foreground" },
+        { label: "Interviews", value: analytics.interviews, helper: "In progress", icon: statIcons.interviews, accent: "bg-status-interview text-status-interview-foreground" },
+        { label: "Offers", value: analytics.offers, helper: "Received", icon: statIcons.offers, accent: "bg-status-offer text-status-offer-foreground" },
+        { label: "This week", value: analytics.thisWeek, helper: "Submitted", icon: statIcons.week, accent: "bg-muted text-foreground" },
+      ]
+    : [];
+
   return (
     <div className="space-y-8">
       <section className="flex flex-wrap items-center justify-between gap-4">
@@ -115,9 +88,7 @@ export default function DashboardPage() {
           <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
             Job application tracker
           </p>
-          <h1 className="text-3xl font-semibold font-[var(--font-space-grotesk)]">
-            Dashboard
-          </h1>
+          <h1 className="font-display text-3xl font-semibold">Dashboard</h1>
           <p className="text-sm text-muted-foreground">
             Overview of your job search progress.
           </p>
@@ -130,26 +101,66 @@ export default function DashboardPage() {
         </Link>
       </section>
 
+      {error ? <ErrorState message={error} onRetry={load} isRetrying={isLoading} /> : null}
+
+      {analytics && analytics.overdueFollowUps.length > 0 ? (
+        <section className="rounded-card border border-border bg-status-rejected p-5">
+          <h2 className="text-sm font-semibold text-status-rejected-foreground">
+            {analytics.overdueFollowUps.length} overdue follow-up
+            {analytics.overdueFollowUps.length === 1 ? "" : "s"}
+          </h2>
+          <ul className="mt-3 space-y-2">
+            {analytics.overdueFollowUps.slice(0, 3).map((item) => (
+              <li key={item.id}>
+                <Link
+                  href={`/applications/${item.id}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-card px-4 py-2.5 text-sm"
+                >
+                  <span className="font-semibold">
+                    {item.company} — {item.role}
+                  </span>
+                  <span className="text-xs font-medium text-status-rejected-foreground">
+                    Due {relativeDay(item.nextFollowUp).toLowerCase()}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {stats.map((stat) => (
-          <div
-            key={stat.label}
-            className="rounded-[22px] border border-border bg-card p-4 shadow-[0_12px_32px_rgba(16,20,24,0.08)]"
-          >
-            <div className="flex items-center justify-between text-xs uppercase tracking-[0.26em] text-muted-foreground">
-              <span>{stat.label}</span>
-              <span className={`flex h-8 w-8 items-center justify-center rounded-full ${stat.accent}`}>
-                {stat.icon}
-              </span>
-            </div>
-            <p className="mt-3 text-2xl font-semibold">{stat.value}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{stat.helper}</p>
-          </div>
-        ))}
+        {isLoading && !analytics
+          ? Array.from({ length: 5 }).map((_, index) => (
+              <div
+                key={index}
+                className="animate-pulse rounded-[22px] border border-border bg-card p-4"
+              >
+                <div className="h-4 w-16 rounded bg-secondary" />
+                <div className="mt-3 h-7 w-10 rounded bg-secondary" />
+              </div>
+            ))
+          : stats.map((stat) => (
+              <div
+                key={stat.label}
+                className="rounded-[22px] border border-border bg-card p-4 shadow-[0_12px_32px_rgba(16,20,24,0.08)]"
+              >
+                <div className="flex items-center justify-between text-xs uppercase tracking-[0.26em] text-muted-foreground">
+                  <span>{stat.label}</span>
+                  <span
+                    className={`flex h-8 w-8 items-center justify-center rounded-full ${stat.accent}`}
+                  >
+                    {stat.icon}
+                  </span>
+                </div>
+                <p className="mt-3 text-2xl font-semibold">{stat.value}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{stat.helper}</p>
+              </div>
+            ))}
       </section>
 
       <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-        <div className="rounded-[26px] border border-border bg-card p-6">
+        <div className="rounded-card border border-border bg-card p-6">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">Recent applications</h2>
             <Link className="text-sm font-medium text-muted-foreground" href="/applications">
@@ -157,92 +168,101 @@ export default function DashboardPage() {
             </Link>
           </div>
           <div className="mt-4 divide-y divide-border/70">
-            {recent.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-4 py-3"
-              >
-                <div>
-                  <p className="text-sm font-semibold">{item.company}</p>
-                  <p className="text-xs text-muted-foreground">{item.role}</p>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyles[item.status]}`}
-                  >
-                    {item.status}
-                  </span>
-                  <span className="text-xs text-muted-foreground">{item.date}</span>
-                  <Link
-                    className="rounded-full border border-border px-3 py-1 text-xs font-semibold"
-                    href={`/applications/${item.id}`}
-                  >
-                    View
-                  </Link>
-                </div>
+            {isLoading && recent.length === 0 ? (
+              <p className="py-4 text-sm text-muted-foreground">Loading…</p>
+            ) : recent.length === 0 ? (
+              <div className="py-4">
+                <EmptyState
+                  title="Nothing tracked yet"
+                  message="Add your first application and the dashboard fills in automatically."
+                  actionLabel="Add application"
+                  actionHref="/applications/new"
+                />
               </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-6">
-          <div className="rounded-[26px] border border-border bg-card p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">Upcoming follow-ups</h2>
-              <Link className="text-xs font-semibold text-muted-foreground" href="/applications">
-                See all
-              </Link>
-            </div>
-            <div className="mt-4 space-y-3 text-sm">
-              {followUps.map((item) => (
+            ) : (
+              recent.map((item) => (
                 <div
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-secondary px-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-4 py-3"
                 >
-                  <div>
-                    <p className="font-semibold">{item.company}</p>
-                    <p className="text-xs text-muted-foreground">{item.note}</p>
-                    <p className="mt-2 text-xs font-medium">{item.date}</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{item.company}</p>
+                    <p className="truncate text-xs text-muted-foreground">{item.role}</p>
                   </div>
-                  <button className="rounded-full border border-border px-3 py-1 text-xs font-semibold">
-                    Mark done
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-[26px] border border-border bg-card p-6">
-            <h2 className="text-lg font-semibold">Upcoming interviews</h2>
-            <div className="mt-4 space-y-3 text-sm">
-              {interviews.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-2xl border border-border/70 bg-white/80 px-4 py-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="font-semibold">{item.company}</p>
-                    <span className="rounded-full bg-[#efe2ff] px-3 py-1 text-xs font-medium text-[#5f31a4]">
-                      {item.countdown}
+                  <div className="flex items-center gap-4">
+                    <StatusBadge status={item.status} />
+                    <span className="text-xs text-muted-foreground">
+                      {formatDate(item.dateApplied ?? item.createdAt)}
                     </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{item.role}</p>
-                  <p className="mt-2 text-xs font-medium">
-                    {item.date} - {item.time}
-                  </p>
-                  <div className="mt-3 flex gap-2">
                     <Link
                       className="rounded-full border border-border px-3 py-1 text-xs font-semibold"
                       href={`/applications/${item.id}`}
                     >
                       View
                     </Link>
-                    <button className="rounded-full border border-border px-3 py-1 text-xs font-semibold">
-                      Edit
-                    </button>
                   </div>
                 </div>
-              ))}
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-6">
+          <div className="rounded-card border border-border bg-card p-6">
+            <h2 className="text-lg font-semibold">Upcoming follow-ups</h2>
+            <div className="mt-4 space-y-3 text-sm">
+              {isLoading && !analytics ? (
+                <p className="text-xs text-muted-foreground">Loading…</p>
+              ) : !analytics || analytics.upcomingFollowUps.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No upcoming follow-ups.</p>
+              ) : (
+                analytics.upcomingFollowUps.slice(0, 4).map((item) => (
+                  <Link
+                    key={item.id}
+                    href={`/applications/${item.id}`}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-secondary px-4 py-3 transition hover:bg-muted"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{item.company}</p>
+                      <p className="truncate text-xs text-muted-foreground">{item.role}</p>
+                    </div>
+                    <span className="text-xs font-medium">
+                      {relativeDay(item.nextFollowUp)}
+                    </span>
+                  </Link>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-card border border-border bg-card p-6">
+            <h2 className="text-lg font-semibold">Upcoming interviews</h2>
+            <div className="mt-4 space-y-3 text-sm">
+              {isLoading && !analytics ? (
+                <p className="text-xs text-muted-foreground">Loading…</p>
+              ) : !analytics || analytics.upcomingInterviews.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No upcoming interviews.</p>
+              ) : (
+                analytics.upcomingInterviews.slice(0, 4).map((item) => (
+                  <Link
+                    key={item.id}
+                    href={`/applications/${item.id}`}
+                    className="block rounded-2xl border border-border/70 bg-card px-4 py-3 transition hover:bg-secondary"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="truncate font-semibold">{item.company}</p>
+                      <span className="rounded-full bg-status-interview px-3 py-1 text-xs font-medium text-status-interview-foreground">
+                        {relativeDay(item.interviewDate)}
+                      </span>
+                    </div>
+                    <p className="truncate text-xs text-muted-foreground">{item.role}</p>
+                    <p className="mt-2 text-xs font-medium">
+                      {formatDate(item.interviewDate)}
+                      {item.interviewTime ? ` · ${formatTime(item.interviewTime)}` : ""}
+                    </p>
+                  </Link>
+                ))
+              )}
             </div>
           </div>
         </div>

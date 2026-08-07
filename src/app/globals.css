@@ -1,31 +1,79 @@
 @import "tailwindcss";
 
-:root {
-  --background: #f7f4ee;
-  --foreground: #101418;
-  --card: #ffffff;
-  --card-foreground: #101418;
-  --muted: #ece6db;
-  --muted-foreground: #5c5c65;
-  --primary: #101418;
-  --primary-foreground: #f8f5f0;
-  --secondary: #f1ede6;
-  --secondary-foreground: #101418;
-  --border: rgba(16, 20, 24, 0.12);
-  --input: rgba(16, 20, 24, 0.08);
-  --ring: rgba(16, 20, 24, 0.2);
-  --radius: 18px;
+/*
+ * Tailwind v4 does not read tailwind.config.ts unless it is explicitly loaded
+ * with @config. The theme lived only in that file, so utilities like
+ * `bg-primary`, `text-muted-foreground` and `border-border` were never
+ * generated and silently did nothing. Declaring the tokens in @theme is the v4
+ * way and makes them real utilities again.
+ */
+@theme {
+  --color-background: #f7f4ee;
+  --color-foreground: #101418;
+  --color-card: #ffffff;
+  --color-card-foreground: #101418;
+  --color-muted: #ece6db;
+  --color-muted-foreground: #5c5c65;
+  --color-primary: #101418;
+  --color-primary-foreground: #f8f5f0;
+  --color-secondary: #f1ede6;
+  --color-secondary-foreground: #101418;
+  --color-border: rgba(16, 20, 24, 0.12);
+  --color-input: rgba(16, 20, 24, 0.08);
+  --color-ring: rgba(16, 20, 24, 0.2);
+
+  /* Status accents — previously repeated as raw hex in six components. */
+  --color-status-interview: #efe2ff;
+  --color-status-interview-foreground: #5f31a4;
+  --color-status-offer: #e1f4ea;
+  --color-status-offer-foreground: #1f6b4a;
+  --color-status-rejected: #fde7e5;
+  --color-status-rejected-foreground: #9b2c2c;
+  --color-status-saved: #d7e5f7;
+  --color-status-saved-foreground: #1e3a8a;
+
+  --radius-card: 26px;
+  --radius-control: 18px;
+
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+
+  --animate-fade-up: fade-up 0.4s ease-out both;
 }
 
 @layer base {
   * {
-    border-color: var(--border);
-    outline-color: var(--ring);
+    border-color: var(--color-border);
+    outline-color: var(--color-ring);
   }
 
   body {
-    background-color: var(--background);
-    color: var(--foreground);
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+
+  /* Visible keyboard focus everywhere; the design had none. */
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  /* Respect users who ask for less motion. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  .font-display {
+    font-family: var(--font-display);
   }
 }
 

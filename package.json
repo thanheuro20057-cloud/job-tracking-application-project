@@ -3,13 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/check-env.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/check-env.mjs --strict",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "server": "node server/index.js"
+    "typecheck": "tsc --noEmit",
+    "check-env": "node scripts/check-env.mjs",
+    "verify": "npm run typecheck && npm run lint"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.6.1",
+    "@supabase/supabase-js": "^2.49.4",
     "@vercel/speed-insights": "^1.3.1",
     "next": "16.1.3",
     "react": "19.2.3",
@@ -24,7 +30,18 @@
     "eslint-config-next": "16.1.3",
     "tailwindcss": "^4",
     "typescript": "^5"
-  }
+  },
+  "description": "A full-stack web app to track job applications end-to-end — built to demonstrate real-world CRUD workflows, authentication, clean code structure, and simple analytics.",
+  "main": "index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thanheuro20057-cloud/job-tracking-application-project.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/thanheuro20057-cloud/job-tracking-application-project/issues"
+  },
+  "homepage": "https://github.com/thanheuro20057-cloud/job-tracking-application-project#readme"
 }
-
-
